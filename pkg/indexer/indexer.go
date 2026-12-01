@@ -176,6 +176,9 @@ func (i *Indexer) OnCommit(ctx context.Context, evt *models.Event) error {
 
 	switch evt.Commit.Operation {
 	case models.CommitOperationCreate:
+		if evt.Commit.Collection == "app.bsky.feed.post" {
+			observePostCommit(evt.Commit.Rev, processedAt)
+		}
 		err := i.HandleCreateRecord(ctx, evt.Did, evt.Commit.Collection, evt.Commit.RKey, evt.Commit.Record, evtCreatedAt, evt.TimeUS)
 		if err != nil {
 			log.Error("failed to handle create record", "error", err)
