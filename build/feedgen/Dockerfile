@@ -1,5 +1,5 @@
 # Stage 1: Build the dashboard
-FROM --platform=$BUILDPLATFORM node:26-alpine AS dashboard-builder
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine AS dashboard-builder
 
 WORKDIR /app/dashboard
 
