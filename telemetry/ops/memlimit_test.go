@@ -38,6 +38,39 @@ func TestHostMemoryLimit(t *testing.T) {
 	}
 }
 
+func TestCgroupLimitIsTheTightestAbove(t *testing.T) {
+	root := t.TempDir()
+	write := func(p, s string) string {
+		p = filepath.Join(root, p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	self := write("self", "0::/system.slice/yeetd.service\n")
+	if got := cgroupLimit(self, root); got != 0 {
+		t.Errorf("no limits: %d", got)
+	}
+	unit := "system.slice/yeetd.service/memory.max"
+	write(unit, "536870912\n")
+	write("system.slice/memory.max", "max\n")
+	if got := cgroupLimit(self, root); got != 512<<20 {
+		t.Errorf("the unit's: %d", got)
+	}
+	write("system.slice/memory.max", "268435456\n")
+	if got := cgroupLimit(self, root); got != 256<<20 {
+		t.Errorf("the slice's: %d", got)
+	}
+	// In a container's own cgroup namespace the process is at the root.
+	write("memory.max", "1048576\n")
+	if got := cgroupLimit(write("ns", "0::/\n"), root); got != 1<<20 {
+		t.Errorf("at the root: %d", got)
+	}
+}
+
 func TestSetMemoryLimitFromHostLeavesEnv(t *testing.T) {
 	t.Setenv("GOMEMLIMIT", "100MiB")
 	if got := SetMemoryLimitFromHost(0.8); got != 0 {

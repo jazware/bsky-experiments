@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"os"
+	"path"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -22,11 +23,43 @@ func SetMemoryLimitFromHost(fraction float64) int64 {
 		return 0
 	}
 	total := hostMemoryLimit("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes", "/proc/meminfo")
+	if own := CgroupMemoryLimit(); own > 0 && (total <= 0 || own < total) {
+		total = own
+	}
 	if total <= 0 {
 		return 0
 	}
 	limit := int64(float64(total) * fraction)
 	debug.SetMemoryLimit(limit)
+	return limit
+}
+
+// CgroupMemoryLimit is the tightest cgroup v2 memory limit on this process:
+// its own cgroup's or one above it, such as a systemd unit's MemoryMax on a
+// host, where /sys/fs/cgroup itself is the root and has none. 0 when no
+// limit is set.
+func CgroupMemoryLimit() int64 { return cgroupLimit("/proc/self/cgroup", "/sys/fs/cgroup") }
+
+func cgroupLimit(self, root string) int64 {
+	b, err := os.ReadFile(self)
+	if err != nil {
+		return 0
+	}
+	var limit int64
+	for line := range strings.Lines(string(b)) {
+		dir, ok := strings.CutPrefix(strings.TrimSpace(line), "0::/")
+		if !ok {
+			continue
+		}
+		for dir = path.Clean("/" + dir); ; dir = path.Dir(dir) {
+			if n := readLimitFile(root + path.Join(dir, "/memory.max")); n > 0 && (limit == 0 || n < limit) {
+				limit = n
+			}
+			if dir == "/" {
+				break
+			}
+		}
+	}
 	return limit
 }
 
